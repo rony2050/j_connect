@@ -6,6 +6,11 @@ const healthHandler = require('./api/health');
 const statsHandler = require('./api/stats');
 const { getTimestamp } = require('./lib/utils');
 
+const authSession = require('./lib/auth-session');
+const { handleLoginRequest } = require('./api/login');
+const tunnelStore = require('./lib/tunnel-store');
+const { formatBytes } = require('./lib/utils');
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = urlObj.pathname;
@@ -20,18 +25,47 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  // 1. Healthcheck Endpoint
+  // 1. Rotas de Autenticação Web (Login / Logout)
+  if (pathname === '/login' || pathname === '/logout' || pathname === '/api/login' || pathname === '/api/logout') {
+    return handleLoginRequest(req, res);
+  }
+
+  // 2. Healthcheck Endpoint
   if (pathname === '/health' || pathname === '/api/health') {
     return healthHandler(req, res);
   }
 
-  // 2. Stats Endpoint
+  // 3. Stats Endpoint
   if (pathname === '/stats' || pathname === '/api/stats') {
     return statsHandler(req, res);
   }
 
-  // 3. Rota principal / Home Dashboard
+  // 4. Rota principal / Home Dashboard Administrativo
   if (pathname === '/' || pathname === '/index.html') {
+    const currentUser = authSession.getSessionUser(req);
+
+    // Se o usuário não estiver autenticado, redireciona para o login
+    if (!currentUser) {
+      res.writeHead(302, { 'Location': '/login' });
+      return res.end();
+    }
+
+    const metrics = tunnelStore.getMetrics();
+    const primaryToken = config.authSecret || (config.authTokens && config.authTokens[0] ? config.authTokens[0].token : 'token_padrao_123');
+
+    const activeTunnelsHtml = metrics.activeTunnels.length > 0
+      ? metrics.activeTunnels.map(t => `
+          <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+            <td style="padding: 12px 16px; font-weight: 600; color: #38bdf8;">${t.id}</td>
+            <td style="padding: 12px 16px;"><a href="${config.protocol}://${config.domain}/t/${t.id}/" target="_blank" style="color: #60a5fa; text-decoration: none;">/t/${t.id}/ ↗</a></td>
+            <td style="padding: 12px 16px; color: #9ca3af;">${t.user || 'anonymous'}</td>
+            <td style="padding: 12px 16px;">${t.hasBasicAuth ? '<span style="background: rgba(245,158,11,0.2); color: #f59e0b; padding: 2px 8px; border-radius: 999px; font-size: 11px;">Protegido</span>' : '<span style="color: #6b7280; font-size: 11px;">Público</span>'}</td>
+            <td style="padding: 12px 16px; color: #34d399;">${t.totalRequests} reqs</td>
+            <td style="padding: 12px 16px; color: #9ca3af;">${formatBytes(t.bytesTransferred)}</td>
+          </tr>
+        `).join('')
+      : `<tr><td colspan="6" style="padding: 24px; text-align: center; color: #9ca3af;">Nenhum túnel ativo no momento. Inicie um cliente em sua máquina!</td></tr>`;
+
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(`
       <!DOCTYPE html>
@@ -39,123 +73,223 @@ const server = http.createServer(async (req, res) => {
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Meu Tunnel - Sistema de Túnel Reverso</title>
+        <title>Dashboard - J-Connect Server</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
         <style>
+          * { box-sizing: border-box; margin: 0; padding: 0; }
           :root {
-            --bg: #090d16;
-            --card-bg: rgba(22, 27, 46, 0.7);
-            --border: #232d4b;
+            --bg: #070b14;
+            --card-bg: rgba(17, 24, 39, 0.75);
+            --border: #1e293b;
             --primary: #3b82f6;
             --accent: #10b981;
-            --text: #f3f4f6;
+            --text: #f9fafb;
             --text-dim: #9ca3af;
           }
           body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background: var(--bg);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, var(--bg) 60%);
             color: var(--text);
-            margin: 0;
-            padding: 40px 20px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 90vh;
+            min-height: 100vh;
+            padding: 32px 20px;
           }
           .container {
-            max-width: 720px;
-            width: 100%;
+            max-width: 960px;
+            margin: 0 auto;
+          }
+          .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 28px;
             background: var(--card-bg);
             border: 1px solid var(--border);
+            padding: 16px 24px;
             border-radius: 16px;
-            padding: 32px;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
             backdrop-filter: blur(12px);
           }
-          h1 {
-            color: #fff;
-            margin-top: 0;
+          .header-left {
             display: flex;
             align-items: center;
             gap: 12px;
-            font-size: 26px;
           }
-          .badge {
+          .header-left h1 {
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+          }
+          .header-right {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+          }
+          .user-badge {
+            background: rgba(59, 130, 246, 0.15);
+            color: var(--primary);
+            padding: 6px 12px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 600;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+          }
+          .btn-logout {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.2s ease;
+          }
+          .btn-logout:hover {
+            background: rgba(239, 68, 68, 0.25);
+          }
+          .badge-online {
             background: rgba(16, 185, 129, 0.2);
             color: var(--accent);
             padding: 4px 10px;
             border-radius: 9999px;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 600;
             border: 1px solid var(--accent);
           }
-          pre {
-            background: #0f172a;
-            padding: 16px;
-            border-radius: 8px;
-            overflow-x: auto;
-            color: #38bdf8;
-            font-family: Consolas, monospace;
-            border: 1px solid #1e293b;
-          }
-          .grid {
+          .grid-stats {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 16px;
-            margin: 20px 0;
+            margin-bottom: 24px;
           }
           .card {
-            background: #0f172a;
-            border: 1px solid #1e293b;
-            padding: 16px;
-            border-radius: 8px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 20px;
+            backdrop-filter: blur(12px);
           }
           .card-title {
-            font-size: 13px;
+            font-size: 12px;
             color: var(--text-dim);
             text-transform: uppercase;
             letter-spacing: 0.5px;
+            font-weight: 600;
           }
           .card-value {
-            font-size: 20px;
-            font-weight: bold;
+            font-size: 24px;
+            font-weight: 700;
             color: #fff;
-            margin-top: 6px;
+            margin-top: 8px;
           }
-          a {
-            color: var(--primary);
-            text-decoration: none;
+          .token-box {
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            padding: 16px;
+            margin: 16px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: Consolas, monospace;
+            color: #38bdf8;
+            font-size: 14px;
+            overflow-x: auto;
           }
-          a:hover { text-decoration: underline; }
+          .token-text {
+            user-select: all;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 14px;
+            margin-top: 12px;
+          }
+          th {
+            padding: 12px 16px;
+            background: rgba(15, 23, 42, 0.6);
+            color: var(--text-dim);
+            font-weight: 600;
+            font-size: 12px;
+            text-transform: uppercase;
+          }
           .footer {
-            margin-top: 24px;
+            margin-top: 32px;
+            text-align: center;
             font-size: 13px;
             color: var(--text-dim);
-            border-top: 1px solid var(--border);
-            padding-top: 16px;
           }
         </style>
       </head>
       <body>
         <div class="container">
-          <h1>🚀 Meu Tunnel Server <span class="badge">Online</span></h1>
-          <p style="color: var(--text-dim)">Servidor de túnel reverso de alto desempenho ativo e aguardando conexões.</p>
-          
-          <div class="grid">
-            <div class="card">
-              <div class="card-title">Domínio Configurado</div>
-              <div class="card-value">${config.domain}</div>
+          <div class="header">
+            <div class="header-left">
+              <span style="font-size: 24px;">🚀</span>
+              <h1>J-Connect Tunnel Server</h1>
+              <span class="badge-online">Online</span>
             </div>
-            <div class="card">
-              <div class="card-title">Endpoints de Monitoramento</div>
-              <div class="card-value"><a href="/health">/health</a> | <a href="/stats">/stats</a></div>
+            <div class="header-right">
+              <span class="user-badge">👤 ${currentUser}</span>
+              <a href="/logout" class="btn-logout">Sair</a>
             </div>
           </div>
 
-          <h3>Como Iniciar um Túnel no seu Computador</h3>
-          <pre>node client/cli.js --port 3000 --server ws://${req.headers.host || config.domain}</pre>
+          <div class="grid-stats">
+            <div class="card">
+              <div class="card-title">Túneis Ativos</div>
+              <div class="card-value" style="color: #38bdf8;">${metrics.activeTunnelsCount}</div>
+            </div>
+            <div class="card">
+              <div class="card-title">Total de Requisições</div>
+              <div class="card-value" style="color: #34d399;">${metrics.stats.totalServedRequests}</div>
+            </div>
+            <div class="card">
+              <div class="card-title">Dados Transferidos</div>
+              <div class="card-value" style="color: #a78bfa;">${formatBytes(metrics.stats.totalBytesTransferred)}</div>
+            </div>
+            <div class="card">
+              <div class="card-title">Tempo Online</div>
+              <div class="card-value">${Math.floor(metrics.uptimeSeconds / 60)} min</div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom: 24px;">
+            <div class="card-title" style="color: #fbbf24;">🔑 Seu Authtoken para Conectar o Cliente</div>
+            <p style="color: var(--text-dim); font-size: 13px; margin-top: 6px;">Execute este comando no seu terminal para salvar o token permanentemente na sua máquina:</p>
+            <div class="token-box">
+              <span class="token-text">node client/cli.js config add-authtoken ${primaryToken}</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div class="card-title">📡 Túneis Conectados em Tempo Real</div>
+              <a href="/stats" target="_blank" style="color: var(--primary); font-size: 12px; text-decoration: none;">Ver JSON /stats ↗</a>
+            </div>
+            <div style="overflow-x: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID do Túnel</th>
+                    <th>URL Pública</th>
+                    <th>Usuário</th>
+                    <th>Proteção</th>
+                    <th>Requisições</th>
+                    <th>Tráfego</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${activeTunnelsHtml}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
           <div class="footer">
-            Meu Tunnel • Protocolo WebSocket + Proxy HTTP Reverso • Node.js
+            J-Connect Tunnel Server • Domínio: <strong>${config.domain}</strong> • Porta: <strong>${config.port}</strong>
           </div>
         </div>
       </body>
@@ -163,7 +297,7 @@ const server = http.createServer(async (req, res) => {
     `);
   }
 
-  // 4. Todas as outras requisições são tratadas pelo Forward Handler (Proxy de Túneis)
+  // 5. Todas as outras requisições são tratadas pelo Forward Handler (Proxy de Túneis)
   return forwardHandler(req, res);
 });
 
@@ -179,8 +313,8 @@ server.on('error', (err) => {
   }
 });
 
-// Inicia escuta da porta apenas em ambiente standalone/local (não-Vercel)
-if (!process.env.VERCEL) {
+// Inicia escuta da porta apenas em ambiente standalone/local quando executado diretamente
+if (!process.env.VERCEL && require.main === module) {
   server.listen(config.port, () => {
     console.log(`\n==================================================`);
     console.log(`🚀 J-CONNECT TUNNEL SERVER INICIADO`);

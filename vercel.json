@@ -7,7 +7,7 @@
     }
   ],
   "env": {
-    "TUNNEL_DOMAIN": "t.jcode.com.br",
+    "TUNNEL_DOMAIN": "xingunacop30.com.br",
     "TUNNEL_PROTOCOL": "https",
     "MAX_TUNNEL_DURATION": "3600",
     "RATE_LIMIT": "120"

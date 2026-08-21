@@ -11,7 +11,7 @@ Restart=always
 RestartSec=5
 Environment=NODE_ENV=production
 Environment=PORT=8080
-Environment=TUNNEL_DOMAIN=t.jcode.com.br
+Environment=TUNNEL_DOMAIN=xingunacop30.com.br
 Environment=TUNNEL_PROTOCOL=https
 
 [Install]

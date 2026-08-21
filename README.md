@@ -147,50 +147,113 @@ O servidor iniciará exibindo:
 
 ---
 
-## 💻 Como Usar o Cliente Local
+## 🔐 Autenticação Estilo Ngrok
 
-Inicie o cliente apontando para a porta da sua aplicação local (ex: porta `3000` ou `8080`):
+O **J-Connect** implementa duas camadas completas de autenticação, exatamente como no ngrok:
+
+### 1. Authtoken do Cliente (Autenticação Cliente ➔ Servidor)
+
+Você pode salvar seu token de autenticação permanentemente na sua máquina. O cliente o salvará em `~/.jconnect/config.json`:
 
 ```bash
-# Expor a porta 3000 local
-node client/cli.js --port 3000
+# Salvar seu authtoken permanentemente (estilo ngrok v3)
+node client/cli.js config add-authtoken SEU_TOKEN_SECRETO
+
+# Ou usando a sintaxe clássica
+node client/cli.js authtoken SEU_TOKEN_SECRETO
+
+# Verificar as configurações ativas e o token salvo
+node client/cli.js config check
+```
+
+Ao iniciar túneis, o token será carregado automaticamente:
+```bash
+node client/cli.js http 3000
+```
+
+Se desejar passar um token temporário por linha de comando sem salvá-lo:
+```bash
+node client/cli.js http 3000 --authtoken OUTRO_TOKEN
+```
+
+#### Configurando Tokens no Servidor (`.env`):
+- **Token Único Mestre**:
+  ```env
+  TUNNEL_AUTH_SECRET=meu_segredo_super_forte
+  ```
+- **Múltiplos Usuários / Tokens**:
+  ```env
+  AUTH_TOKENS=rony:token_abc123,equipe_frontend:token_xyz789,ci_cd:token_ci999
+  ```
+- *Se nenhuma variável de token for configurada no servidor, o túnel funcionará em modo aberto/público.*
+
+---
+
+### 2. HTTP Basic Auth em Túneis Públicos (Proteção de Endpoints)
+
+Assim como a flag `--basic-auth` do ngrok, você pode proteger o seu endpoint público com usuário e senha para que apenas pessoas autorizadas consigam acessar:
+
+```bash
+# Expor porta 3000 exigindo login HTTP Basic Auth
+node client/cli.js http 3000 --basic-auth "admin:senhaSegura123"
+
+# Ou usando a flag curta --auth
+node client/cli.js 3000 --auth "admin:senhaSegura123"
+```
+
+Quando qualquer pessoa acessar a URL pública (ex: `https://tunnel.meudominio.com/t/meu-app/`):
+1. **Navegadores**: O navegador abrirá o pop-up nativo solicitando usuário e senha.
+2. **APIs e cURL**: Receberão status `401 Unauthorized` com o cabeçalho padrão `WWW-Authenticate: Basic realm="J-Connect Protected Tunnel"`.
+3. Para autenticar via cURL:
+   ```bash
+   curl -u admin:senhaSegura123 https://tunnel.meudominio.com/t/meu-app/api/dados
+   ```
+
+---
+
+### 3. Restrição por IP / Allowlist (Estilo `--cidr-allow`)
+
+Restrinja o acesso ao túnel público apenas para determinados IPs:
+
+```bash
+node client/cli.js http 3000 --allow-ips "189.45.12.34,127.0.0.1"
+```
+
+---
+
+## 💻 Como Usar o Cliente Local
+
+```bash
+# Expor porta 3000 local
+node client/cli.js http 3000
+
+# Expor com ID customizado e Basic Auth
+node client/cli.js http 3000 --id meu-projeto --basic-auth "dev:senha123"
 
 # Conectar a um servidor remoto de túnel
-node client/cli.js --port 3000 --server wss://tunnel.meudominio.com
-
-# Definir um ID fixo e personalizado
-node client/cli.js --port 3000 --server wss://tunnel.meudominio.com --id meu-projeto
+node client/cli.js http 8080 --server wss://tunnel.meudominio.com
 ```
 
 ### Interface CLI Interativa:
 
 ```text
-🚀 Meu Tunnel - Sistema de Túnel Reverso
+🚀 J-Connect Tunnel — Sistema de Túnel Reverso
 ==================================================
-🌐 Servidor:     ws://localhost:3000
-🔌 Porta Local:  3000
-📡 Status:       Conectado
+🌐 Servidor:        wss://tunnel.meudominio.com
+🔌 Porta Local:     3000
+🔑 Authtoken:       Configurado (user***)
+🔐 HTTP Basic Auth: Ativo (admin:***)
+📡 Status:          Conectado
 
-🎉 Túnel criado com sucesso!
-📍 URL: http://localhost:3000/t/test1234
+🎉 Túnel ativo com sucesso!
+📍 URL: https://tunnel.meudominio.com/t/meu-app
 
 📋 Comandos disponíveis:
-  info   - Mostrar informações e métricas
+  info   - Mostrar informações, métricas e segurança
   logs   - Ver histórico de requisições
   clear  - Limpar tela e banner
   quit   - Encerrar túnel
 ==================================================
-
-meu-tunnel> info
-
---- Informações do Túnel ---
-📡 Status:           Conectado
-🔌 Destino Local:    http://127.0.0.1:3000
-🔑 ID do Túnel:      test1234
-📍 URL Pública:      http://localhost:3000/t/test1234
-⏱️  Tempo Ativo:      45s
-📊 Requisições:      12 (Sucesso: 12, Falhas: 0)
-⚡ Latência Média:   18ms
 ```
 
 ---
@@ -234,10 +297,11 @@ npm test
 ```
 
 Os testes cobrem:
-- Inicialização de servidor HTTP e WebSocket.
-- Handshake e registro de túnel.
+- Inicialização de servidor HTTP e WebSocket com autenticação.
+- Handshake com Authtoken e rejeição de tokens não autorizados (401).
+- Proteção de endpoints públicos com HTTP Basic Auth (`WWW-Authenticate`).
 - Roteamento e forward de requisições `GET` e `POST` com body JSON e headers personalizados.
-- Retorno de métricas e healthcheck.
+- Retorno de métricas, segurança e healthcheck.
 - Limpeza e desconexão graciosa.
 
 ---
@@ -248,7 +312,7 @@ Os testes cobrem:
 | :--- | :--- | :--- |
 | `/` | `GET` | Dashboard web de status do servidor |
 | `/health` | `GET` | Verificação de integridade do serviço |
-| `/stats` | `GET` | Métricas operacionais em tempo real |
+| `/stats` | `GET` | Métricas operacionais e status de segurança em tempo real |
 | `/ws` ou `/api/tunnel` | `GET (Upgrade)` | Ponto de conexão WebSocket para o cliente |
 | `/t/:tunnelId/*` | `TODOS` | Proxy reverso que encaminha para o servidor local |
 
@@ -256,8 +320,11 @@ Os testes cobrem:
 
 ## 🔒 Segurança
 
-1. **Rate Limiting**: Bloqueio de abusos e ataques DoS por IP.
-2. **Sanitização de Headers**: Remoção de cabeçalhos de conexão e controle direto para integridade HTTP.
-3. **Payload Limit**: Bloqueio automático de requisições acima de 10MB para evitar estouro de memória.
-4. **Token de Autenticação**: Opcionalmente exija `--token` para clientes que queiram abrir túneis.
-5. **Backoff Exponencial**: Evita tempestades de reconexão sobre o servidor em caso de oscilação de rede.
+1. **Authtokens Criptograficamente Seguros**: Validação com `crypto.timingSafeEqual` resistente a *timing attacks*.
+2. **HTTP Basic Auth em Túneis**: Proteção por login e senha nos endpoints públicos.
+3. **Restrição por IP**: Allowlist de IPs autorizados por túnel.
+4. **Rate Limiting**: Bloqueio de abusos e ataques DoS por IP.
+5. **Sanitização de Headers**: Remoção de cabeçalhos de conexão e controle direto para integridade HTTP.
+6. **Payload Limit**: Bloqueio automático de requisições acima de 10MB para evitar estouro de memória.
+7. **Backoff Exponencial**: Evita tempestades de reconexão sobre o servidor em caso de oscilação de rede.
+

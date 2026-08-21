@@ -1,5 +1,5 @@
 {
-  "name": "j_connect",
+  "name": "jconnect",
   "version": "1.0.0",
   "description": "Sistema de túnel reverso HTTP/WebSocket para expor servidores locais à internet",
   "main": "server.js",

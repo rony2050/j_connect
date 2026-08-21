@@ -26,20 +26,32 @@ class TunnelWebSocketHandler {
       if (pathname === '/ws' || pathname === '/api/tunnel' || pathname === '/tunnel') {
         const clientIp = security.getClientIp(request);
 
-        // Verifica blacklist
+        // 1. Verifica blacklist
         if (security.isIpBlocked(clientIp)) {
-          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+          socket.write('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\r\nForbidden: IP Bloqueado\r\n');
           socket.destroy();
           return;
         }
 
-        // Verifica auth token se necessário
-        const token = searchParams.get('token') || request.headers['x-auth-token'];
-        if (config.authSecret && !security.validateAuthSecret(token)) {
-          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        // 2. Extrai e valida authtoken
+        const token = searchParams.get('token') || 
+                      searchParams.get('authtoken') || 
+                      request.headers['x-auth-token'] || 
+                      (request.headers['authorization'] && request.headers['authorization'].startsWith('Bearer ') 
+                        ? request.headers['authorization'].slice(7) 
+                        : null);
+
+        const authResult = security.validateAuthToken(token);
+        if (!authResult.valid) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n\r\nUnauthorized: Authtoken invalido ou nao fornecido\r\n');
           socket.destroy();
           return;
         }
+
+        // Armazena contexto de autenticação na requisição para uso no handleConnection
+        request.authUser = authResult.user || 'anonymous';
+        request.tunnelBasicAuth = searchParams.get('auth') || searchParams.get('basic_auth') || request.headers['x-tunnel-auth'] || null;
+        request.tunnelAllowIps = searchParams.get('allow_ips') || request.headers['x-tunnel-allow-ips'] || null;
 
         this.wss.handleUpgrade(request, socket, head, (ws) => {
           this.wss.emit('connection', ws, request);
@@ -71,12 +83,20 @@ class TunnelWebSocketHandler {
       ? requestedId
       : generateTunnelId(8);
 
-    // Registra túnel no store
-    tunnelStore.registerTunnel(tunnelId, ws, clientIp);
+    const user = request.authUser || 'anonymous';
+    const basicAuth = request.tunnelBasicAuth || null;
+    const allowedIps = request.tunnelAllowIps || null;
+
+    // Registra túnel no store com opções de segurança
+    tunnelStore.registerTunnel(tunnelId, ws, clientIp, {
+      user,
+      basicAuth,
+      allowedIps
+    });
     ws.tunnelId = tunnelId;
     ws.isAlive = true;
 
-    console.log(`${getTimestamp()} INFO  [Server] Novo túnel registrado: ${tunnelId} (Origem: ${clientIp})`);
+    console.log(`${getTimestamp()} INFO  [Server] Novo túnel registrado: ${tunnelId} (User: ${user}, BasicAuth: ${Boolean(basicAuth)}, Origem: ${clientIp})`);
 
     // Notifica o cliente com as credenciais e URLs geradas
     const protocol = config.protocol;
@@ -87,8 +107,14 @@ class TunnelWebSocketHandler {
     ws.send(JSON.stringify({
       type: 'INIT_SUCCESS',
       tunnelId,
+      user,
       publicUrl,
       directUrl,
+      security: {
+        authenticatedUser: user,
+        hasBasicAuth: Boolean(basicAuth),
+        hasIpAllowlist: Boolean(allowedIps)
+      },
       config: {
         heartbeatInterval: config.heartbeatInterval,
         requestTimeout: config.requestTimeout,

@@ -192,6 +192,57 @@ async function forwardHandler(req, res) {
     }));
   }
 
+  // 4.1. Verificação de Restrição de IP específica do Túnel (se configurada)
+  if (tunnel.allowedIps && !security.isIpInAllowlist(clientIp, tunnel.allowedIps)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({
+      error: 'Forbidden',
+      message: `Acesso negado: Seu endereço IP (${clientIp}) não está autorizado a acessar este túnel.`,
+      tunnelId
+    }));
+  }
+
+  // 4.2. Verificação de HTTP Basic Auth do Túnel (estilo ngrok --basic-auth)
+  if (tunnel.basicAuth) {
+    const authHeader = req.headers['authorization'];
+    if (!security.validateBasicAuth(authHeader, tunnel.basicAuth)) {
+      res.setHeader('WWW-Authenticate', 'Basic realm="J-Connect Protected Tunnel"');
+      
+      // Se for navegador
+      if (req.headers.accept && req.headers.accept.includes('text/html')) {
+        res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(`
+          <!DOCTYPE html>
+          <html lang="pt-BR">
+          <head>
+            <meta charset="UTF-8">
+            <title>401 - Autenticação Necessária</title>
+            <style>
+              body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #090d16; color: #f3f4f6; padding: 40px 20px; display: flex; justify-content: center; align-items: center; min-height: 80vh; }
+              .box { background: rgba(22, 27, 46, 0.85); border: 1px solid #232d4b; border-radius: 14px; padding: 28px; max-width: 540px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-align: center; }
+              h2 { color: #f59e0b; margin-top: 0; }
+              p { color: #9ca3af; line-height: 1.6; }
+            </style>
+          </head>
+          <body>
+            <div class="box">
+              <h2>🔒 Autenticação Obrigatória</h2>
+              <p>Este túnel está protegido por <strong>HTTP Basic Auth</strong>. Forneça o usuário e senha corretos para prosseguir.</p>
+            </div>
+          </body>
+          </html>
+        `);
+      }
+
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        error: 'Unauthorized',
+        message: 'Autenticação HTTP Basic necessária para acessar este túnel protegido.',
+        tunnelId
+      }));
+    }
+  }
+
   // 5. Leitura e validação do corpo da requisição
   let bodyBuffer = Buffer.alloc(0);
   try {

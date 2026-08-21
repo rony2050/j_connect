@@ -2,7 +2,7 @@ require('dotenv').config();
 
 module.exports = {
   // Domínio base para os túneis
-  domain: process.env.TUNNEL_DOMAIN || 't.jcode.com.br',
+  domain: process.env.TUNNEL_DOMAIN || 'xingunacop30.com.br',
 
   // Porta do servidor (default: 8080 ou PORT da hospedagem para evitar conflito com apps na 3000)
   port: parseInt(process.env.PORT || '8080', 10),
@@ -31,9 +31,34 @@ module.exports = {
   // Limite máximo de tamanho de payload (em bytes, default 10MB)
   maxPayloadSize: parseInt(process.env.MAX_PAYLOAD_SIZE || '10485760', 10),
 
-  // Chave secreta de autenticação para criação de túneis (opcional)
+  // Chave secreta única de autenticação para criação de túneis (opcional)
   authSecret: process.env.TUNNEL_AUTH_SECRET || '',
+
+  // Lista de authtokens multi-usuário (formato: "usuario1:token_abc,usuario2:token_xyz" ou apenas "token1,token2")
+  authTokens: (process.env.AUTH_TOKENS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map((entry, idx) => {
+      const colonIdx = entry.indexOf(':');
+      if (colonIdx !== -1) {
+        return { user: entry.slice(0, colonIdx), token: entry.slice(colonIdx + 1) };
+      }
+      return { user: `user_${idx + 1}`, token: entry };
+    }),
+
+  // Credenciais do Administrador para acesso ao Dashboard Web
+  adminUser: process.env.ADMIN_USER || 'admin',
+  adminPassword: process.env.ADMIN_PASSWORD || 'Jc!98#vKx@2026$Tunnel%Secure',
+
+  // Segredo criptográfico para assinatura de cookies de sessão
+  sessionSecret: process.env.SESSION_SECRET || 'jc_sess_7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f',
+
+  // Duração da sessão web em ms (24 horas)
+  sessionDuration: 24 * 60 * 60 * 1000,
 
   // Lista de IPs bloqueados
   ipBlacklist: (process.env.IP_BLACKLIST || '').split(',').map(s => s.trim()).filter(Boolean)
 };
+
+

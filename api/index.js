@@ -140,7 +140,7 @@ module.exports = async (req, res) => {
           <div class="grid">
             <div class="card">
               <div class="card-title">Domínio Configurado</div>
-              <div class="card-value">t.jcode.com.br</div>
+              <div class="card-value">${config.domain}</div>
             </div>
             <div class="card">
               <div class="card-title">Monitoramento</div>
@@ -149,10 +149,10 @@ module.exports = async (req, res) => {
           </div>
 
           <h3>Como Conectar seu Computador Local</h3>
-          <pre>node client/cli.js --port 3000 --server wss://t.jcode.com.br</pre>
+          <pre>node client/cli.js --port 3000 --server wss://${config.domain}</pre>
 
           <div class="footer">
-            JConnect Tunnel • Node.js Serverless • jcode.com.br
+            JConnect Tunnel • Node.js • ${config.domain}
           </div>
         </div>
       </body>

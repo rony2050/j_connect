@@ -24,6 +24,8 @@ module.exports = (req, res) => {
     },
     activeTunnels: metrics.activeTunnels.map(t => ({
       id: t.id,
+      user: t.user || 'anonymous',
+      hasBasicAuth: Boolean(t.hasBasicAuth),
       url: `${config.protocol}://${config.domain}/t/${t.id}`,
       connectedAt: t.createdAt,
       lastHeartbeat: t.lastPing,

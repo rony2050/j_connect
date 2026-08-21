@@ -9,6 +9,8 @@ class TunnelClient {
     this.localHost = options.localHost || '127.0.0.1';
     this.customTunnelId = options.customTunnelId || '';
     this.authToken = options.authToken || '';
+    this.basicAuth = options.basicAuth || '';
+    this.allowIps = options.allowIps || '';
     
     this.ws = null;
     this.tunnelInfo = null;
@@ -46,6 +48,12 @@ class TunnelClient {
     if (this.authToken) {
       urlObj.searchParams.set('token', this.authToken);
     }
+    if (this.basicAuth) {
+      urlObj.searchParams.set('auth', this.basicAuth);
+    }
+    if (this.allowIps) {
+      urlObj.searchParams.set('allow_ips', this.allowIps);
+    }
 
     logger.info(`Conectando ao servidor em ${urlObj.origin}...`);
 
@@ -70,6 +78,12 @@ class TunnelClient {
       });
 
       this.ws.on('error', (err) => {
+        if (err.message && err.message.includes('401')) {
+          logger.error(`🔒 Autenticação Recusada (401): O servidor exige um Authtoken válido.`);
+          logger.info(`💡 Configure seu token usando: meu-tunnel config add-authtoken <seu_token> ou passe --token <token>`);
+          this.close();
+          return;
+        }
         logger.error(`Erro no socket do cliente: ${err.message}`);
       });
     } catch (err) {
@@ -244,6 +258,9 @@ class TunnelClient {
       serverUrl: this.serverUrl,
       localTarget: `http://${this.localHost}:${this.localPort}`,
       tunnelId: this.tunnelInfo ? this.tunnelInfo.tunnelId : 'Nenhum',
+      user: this.tunnelInfo && this.tunnelInfo.user ? this.tunnelInfo.user : (this.authToken ? 'autenticado' : 'anônimo'),
+      hasBasicAuth: Boolean(this.basicAuth || (this.tunnelInfo && this.tunnelInfo.security && this.tunnelInfo.security.hasBasicAuth)),
+      hasIpAllowlist: Boolean(this.allowIps || (this.tunnelInfo && this.tunnelInfo.security && this.tunnelInfo.security.hasIpAllowlist)),
       publicUrl: this.tunnelInfo ? this.tunnelInfo.publicUrl : 'Nenhum',
       uptime: this.stats.connectedAt ? `${Math.floor((Date.now() - this.stats.connectedAt) / 1000)}s` : '0s',
       requests: {
