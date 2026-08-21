@@ -157,6 +157,39 @@ async function runTests() {
   assert.strictEqual(deleteTokenRes.statusCode, 200);
   console.log('✓ Revogação de authtoken via API validada');
 
+  // 3.9. Testa Consulta de Configurações via /api/settings
+  const getSettingsRes = await makeHttpRequest({
+    hostname: 'localhost',
+    port: TEST_PORT,
+    path: '/api/settings',
+    method: 'GET',
+    headers: { 'Cookie': sessionCookie }
+  });
+  assert.strictEqual(getSettingsRes.statusCode, 200);
+  const settingsJson = JSON.parse(getSettingsRes.body);
+  assert.strictEqual(settingsJson.settings.domain, config.domain);
+  console.log('✓ Leitura de configurações do servidor via API validada');
+
+  // 3.10. Testa Alteração Dinâmica de Configurações via /api/settings
+  const updateSettingsRes = await makeHttpRequest({
+    hostname: 'localhost',
+    port: TEST_PORT,
+    path: '/api/settings',
+    method: 'POST',
+    headers: {
+      'Cookie': sessionCookie,
+      'Content-Type': 'application/json'
+    }
+  }, JSON.stringify({
+    domain: 'xingunacop30.com.br',
+    rateLimit: 150
+  }));
+  assert.strictEqual(updateSettingsRes.statusCode, 200);
+  const updatedSettings = JSON.parse(updateSettingsRes.body);
+  assert.strictEqual(updatedSettings.settings.domain, 'xingunacop30.com.br');
+  assert.strictEqual(updatedSettings.settings.rateLimit, 150);
+  console.log('✓ Alteração dinâmica de domínio e configurações do servidor validada');
+
 
   // 3. Testa Healthcheck
   await testHealthEndpoint(TEST_PORT);

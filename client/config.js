@@ -49,8 +49,8 @@ module.exports = {
   saveUserConfig,
   getConfigFilePath: () => CONFIG_FILE,
 
-  // Endereço do servidor de túnel (ex: wss://tunnel.meudominio.com ou ws://localhost:3000)
-  serverUrl: userConfig.serverUrl || process.env.TUNNEL_SERVER || 'ws://localhost:3000',
+  // Endereço do servidor de túnel (ex: wss://xingunacop30.com.br ou ws://localhost:8080)
+  serverUrl: userConfig.serverUrl || process.env.TUNNEL_SERVER || 'wss://xingunacop30.com.br',
 
   // Porta do servidor local a ser exposta (default: 3000)
   localPort: parseInt(process.env.LOCAL_PORT || userConfig.localPort || '3000', 10),

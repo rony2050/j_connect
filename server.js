@@ -13,6 +13,8 @@ const { formatBytes } = require('./lib/utils');
 
 const tokenApiHandler = require('./api/token-api');
 const tokenManager = require('./lib/token-manager');
+const settingsApiHandler = require('./api/settings-api');
+const settingsManager = require('./lib/settings-manager');
 
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -38,17 +40,22 @@ const server = http.createServer(async (req, res) => {
     return tokenApiHandler(req, res);
   }
 
-  // 3. Healthcheck Endpoint
+  // 3. Rotas de Configurações Gerais do Servidor
+  if (pathname === '/api/settings') {
+    return settingsApiHandler(req, res);
+  }
+
+  // 4. Healthcheck Endpoint
   if (pathname === '/health' || pathname === '/api/health') {
     return healthHandler(req, res);
   }
 
-  // 4. Stats Endpoint
+  // 5. Stats Endpoint
   if (pathname === '/stats' || pathname === '/api/stats') {
     return statsHandler(req, res);
   }
 
-  // 5. Rota principal / Home Dashboard Administrativo com Gerador de Links e Tokens
+  // 6. Rota principal / Home Dashboard Administrativo com Gerador de Links, Tokens e Configurações
   if (pathname === '/' || pathname === '/index.html') {
     const currentUser = authSession.getSessionUser(req);
 
@@ -60,7 +67,7 @@ const server = http.createServer(async (req, res) => {
 
     const metrics = tunnelStore.getMetrics();
     const tokenList = tokenManager.listTokens();
-    const primaryToken = tokenList[0] ? tokenList[0].token : (config.authSecret || 'token_padrao');
+    const currentSettings = settingsManager.getSettings();
 
     const activeTunnelsHtml = metrics.activeTunnels.length > 0
       ? metrics.activeTunnels.map(t => `
@@ -475,7 +482,68 @@ const server = http.createServer(async (req, res) => {
             </div>
           </div>
 
-          <!-- 3. TÚNEIS CONECTADOS EM TEMPO REAL -->
+          <!-- 3. CONFIGURAÇÕES GERAIS DO SERVIDOR -->
+          <div class="card">
+            <div class="card-title" style="color: #a78bfa; font-size: 15px;">
+              <span>⚙️</span> Configurações Gerais do Servidor & Domínio
+            </div>
+            <p style="color: var(--text-dim); font-size: 13px; margin-top: 6px;">
+              Altere os parâmetros do servidor e domínio diretamente por aqui. As alterações são aplicadas em tempo real e salvas no seu arquivo <code>.env</code>.
+            </p>
+
+            <form id="settingsForm" onsubmit="event.preventDefault(); saveSettings();" style="margin-top: 16px;">
+              <div class="generator-grid">
+                <div>
+                  <div class="form-group">
+                    <label>🌐 Domínio Base dos Túneis</label>
+                    <input type="text" id="cfgDomain" value="${currentSettings.domain}" placeholder="ex: xingunacop30.com.br" required>
+                  </div>
+                  <div class="form-group">
+                    <label>🔒 Protocolo Público</label>
+                    <select id="cfgProtocol">
+                      <option value="https" ${currentSettings.protocol === 'https' ? 'selected' : ''}>HTTPS (Produção / SSL)</option>
+                      <option value="http" ${currentSettings.protocol === 'http' ? 'selected' : ''}>HTTP (Desenvolvimento)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>🔌 Porta do Servidor (Node.js)</label>
+                    <input type="number" id="cfgPort" value="${currentSettings.port}" placeholder="8080" required>
+                  </div>
+                  <div class="form-group">
+                    <label>🔑 Authtoken Mestre (TUNNEL_AUTH_SECRET)</label>
+                    <input type="text" id="cfgAuthSecret" value="${currentSettings.authSecret}" placeholder="jc_sec_..." required>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="form-group">
+                    <label>👤 Usuário do Painel Admin</label>
+                    <input type="text" id="cfgAdminUser" value="${currentSettings.adminUser}" required>
+                  </div>
+                  <div class="form-group">
+                    <label>🔐 Senha do Painel Admin</label>
+                    <input type="text" id="cfgAdminPassword" value="${currentSettings.adminPassword}" required>
+                  </div>
+                  <div class="form-group">
+                    <label>🛡️ Rate Limit (Requisições / minuto por IP)</label>
+                    <input type="number" id="cfgRateLimit" value="${currentSettings.rateLimit}" required>
+                  </div>
+                  <div class="form-group">
+                    <label>⏱️ Timeout de Requisições (ms)</label>
+                    <input type="number" id="cfgRequestTimeout" value="${currentSettings.requestTimeout}" required>
+                  </div>
+                </div>
+              </div>
+
+              <div style="margin-top: 14px; display: flex; justify-content: flex-end;">
+                <button type="submit" class="btn-action" style="background: #8b5cf6;">
+                  💾 Salvar Configurações no Servidor & .env
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 4. TÚNEIS CONECTADOS EM TEMPO REAL -->
           <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center;">
               <div class="card-title">
@@ -503,7 +571,7 @@ const server = http.createServer(async (req, res) => {
           </div>
 
           <div class="footer">
-            J-Connect Tunnel Server • Domínio: <strong>${config.domain}</strong> • Porta: <strong>${config.port}</strong>
+            J-Connect Tunnel Server • Domínio: <strong id="footerDomain">${config.domain}</strong> • Porta: <strong id="footerPort">${config.port}</strong>
           </div>
         </div>
 
@@ -511,8 +579,8 @@ const server = http.createServer(async (req, res) => {
         <div id="toast" class="toast">Copiado com sucesso!</div>
 
         <script>
-          const BASE_DOMAIN = '${config.domain}';
-          const PROTOCOL = '${config.protocol}';
+          let BASE_DOMAIN = '${config.domain}';
+          let PROTOCOL = '${config.protocol}';
 
           function updateGenerator() {
             const port = document.getElementById('genPort').value || '3000';
@@ -637,6 +705,47 @@ const server = http.createServer(async (req, res) => {
               }
             } catch (err) {
               alert('Erro ao revogar token');
+            }
+          }
+
+          async function saveSettings() {
+            const domain = document.getElementById('cfgDomain').value.trim();
+            const protocol = document.getElementById('cfgProtocol').value;
+            const port = document.getElementById('cfgPort').value;
+            const adminUser = document.getElementById('cfgAdminUser').value.trim();
+            const adminPassword = document.getElementById('cfgAdminPassword').value;
+            const authSecret = document.getElementById('cfgAuthSecret').value.trim();
+            const rateLimit = document.getElementById('cfgRateLimit').value;
+            const requestTimeout = document.getElementById('cfgRequestTimeout').value;
+
+            try {
+              const res = await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  domain,
+                  protocol,
+                  port,
+                  adminUser,
+                  adminPassword,
+                  authSecret,
+                  rateLimit,
+                  requestTimeout
+                })
+              });
+              const data = await res.json();
+              if (data.success) {
+                BASE_DOMAIN = data.settings.domain;
+                PROTOCOL = data.settings.protocol;
+                document.getElementById('footerDomain').innerText = BASE_DOMAIN;
+                document.getElementById('footerPort').innerText = data.settings.port;
+                updateGenerator();
+                showToast('✓ Configurações salvas e aplicadas!');
+              } else {
+                alert('Erro ao salvar configurações: ' + data.message);
+              }
+            } catch (err) {
+              alert('Erro de rede ao salvar configurações.');
             }
           }
 
