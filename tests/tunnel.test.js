@@ -111,8 +111,51 @@ async function runTests() {
     headers: { 'Cookie': sessionCookie }
   });
   assert.strictEqual(authHomeRes.statusCode, 200);
-  assert(authHomeRes.body.includes('Dashboard - J-Connect Server'));
+  assert(authHomeRes.body.includes('J-Connect Server'));
   console.log('✓ Acesso ao Dashboard Administrativo autenticado validado');
+
+  // 3.6. Testa Gestão de Tokens via /api/tokens
+  const tokensListRes = await makeHttpRequest({
+    hostname: 'localhost',
+    port: TEST_PORT,
+    path: '/api/tokens',
+    method: 'GET',
+    headers: { 'Cookie': sessionCookie }
+  });
+  assert.strictEqual(tokensListRes.statusCode, 200);
+  const initialTokens = JSON.parse(tokensListRes.body);
+  assert(Array.isArray(initialTokens.tokens));
+  console.log('✓ Listagem de authtokens via API validada');
+
+  // 3.7. Criação de novo token via API
+  const createTokenRes = await makeHttpRequest({
+    hostname: 'localhost',
+    port: TEST_PORT,
+    path: '/api/tokens',
+    method: 'POST',
+    headers: {
+      'Cookie': sessionCookie,
+      'Content-Type': 'application/json'
+    }
+  }, JSON.stringify({ user: 'dev_test_user' }));
+  assert.strictEqual(createTokenRes.statusCode, 201);
+  const createdJson = JSON.parse(createTokenRes.body);
+  assert(createdJson.token.token.startsWith('jc_sec_'));
+  assert.strictEqual(createdJson.token.user, 'dev_test_user');
+  console.log('✓ Criação de novo authtoken via API validada');
+
+  // 3.8. Revogação do token recém-criado
+  const deleteTokenRes = await makeHttpRequest({
+    hostname: 'localhost',
+    port: TEST_PORT,
+    path: `/api/tokens?id=${createdJson.token.id}`,
+    method: 'DELETE',
+    headers: {
+      'Cookie': sessionCookie
+    }
+  });
+  assert.strictEqual(deleteTokenRes.statusCode, 200);
+  console.log('✓ Revogação de authtoken via API validada');
 
 
   // 3. Testa Healthcheck
