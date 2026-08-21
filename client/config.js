@@ -43,6 +43,15 @@ function saveUserConfig(newValues) {
 
 const userConfig = loadUserConfig();
 
+// Sanitiza e migra serverUrl antigo caso ainda esteja salvo no perfil
+let activeServerUrl = userConfig.serverUrl || process.env.TUNNEL_SERVER || 'ws://localhost:8080';
+if (activeServerUrl.includes('jcode.com.br')) {
+  activeServerUrl = 'wss://xingunacop30.com.br';
+  try {
+    saveUserConfig({ serverUrl: activeServerUrl });
+  } catch {}
+}
+
 module.exports = {
   // Funções de gerenciamento de arquivo de configuração
   loadUserConfig,
@@ -50,7 +59,7 @@ module.exports = {
   getConfigFilePath: () => CONFIG_FILE,
 
   // Endereço do servidor de túnel (ex: wss://xingunacop30.com.br ou ws://localhost:8080)
-  serverUrl: userConfig.serverUrl || process.env.TUNNEL_SERVER || 'wss://xingunacop30.com.br',
+  serverUrl: activeServerUrl,
 
   // Porta do servidor local a ser exposta (default: 3000)
   localPort: parseInt(process.env.LOCAL_PORT || userConfig.localPort || '3000', 10),

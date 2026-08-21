@@ -24,7 +24,26 @@ function handleCli() {
     process.exit(0);
   }
 
-  // 2. Comando: config check
+  // 2. Comando: config set-server <url>
+  if (args[0] === 'config' && (args[1] === 'set-server' || args[1] === 'server')) {
+    const url = args[2];
+    if (!url) {
+      console.error('\x1b[31m❌ Erro: Forneça a URL do servidor. Ex: meu-tunnel config set-server wss://xingunacop30.com.br\x1b[0m');
+      process.exit(1);
+    }
+    clientConfig.saveUserConfig({ serverUrl: url.trim() });
+    console.log(`\n\x1b[32m✔ Servidor padrão atualizado para: \x1b[36m${url.trim()}\x1b[0m\n`);
+    process.exit(0);
+  }
+
+  // 3. Comando: config reset
+  if (args[0] === 'config' && args[1] === 'reset') {
+    clientConfig.saveUserConfig({ serverUrl: 'wss://xingunacop30.com.br', authtoken: '' });
+    console.log(`\n\x1b[32m✔ Configurações locais resetadas para o padrão (xingunacop30.com.br)!\x1b[0m\n`);
+    process.exit(0);
+  }
+
+  // 4. Comando: config check
   if (args[0] === 'config' && (args[1] === 'check' || args[1] === 'show')) {
     const cfg = clientConfig.loadUserConfig();
     console.log(`\n\x1b[1m--- Configurações Atuais do J-Connect ---\x1b[0m`);
