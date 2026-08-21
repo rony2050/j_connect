@@ -35,7 +35,7 @@ function readRequestBody(req, maxBytes) {
 }
 
 /**
- * Identifica o tunnelId a partir da rota ou subdomínio
+ * Identifica o tunnelId a partir da rota, subdomínio, cookie ou Referer
  * @param {import('http').IncomingMessage} req 
  * @returns {{ tunnelId: string|null, forwardPath: string }}
  */
@@ -44,7 +44,7 @@ function extractTunnelTarget(req) {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let pathname = urlObj.pathname;
 
-  // 1. Roteamento por Path: /t/{tunnelId}/*
+  // 1. Roteamento por Path Explícito: /t/{tunnelId}/*
   const pathPrefixMatch = pathname.match(/^\/t\/([a-zA-Z0-9_-]+)(\/.*)?$/);
   if (pathPrefixMatch) {
     const tunnelId = pathPrefixMatch[1];
@@ -56,13 +56,40 @@ function extractTunnelTarget(req) {
     };
   }
 
-  // 2. Roteamento por Subdomínio: {tunnelId}.tunnel.meudominio.com
+  // 2. Roteamento por Subdomínio: {tunnelId}.t.jcode.com.br
   const baseDomain = config.domain.split(':')[0].toLowerCase();
   if (host.endsWith('.' + baseDomain)) {
     const sub = host.slice(0, host.length - baseDomain.length - 1);
     if (sub && sub !== 'www' && sub !== 'api') {
       return {
         tunnelId: sub,
+        forwardPath: pathname + (urlObj.search || '')
+      };
+    }
+  }
+
+  // 3. Fallback Inteligente por Referer (quando scripts JS, CSS ou links absolutos são requisitados)
+  const referer = req.headers.referer || '';
+  if (referer) {
+    const refererMatch = referer.match(/\/t\/([a-zA-Z0-9_-]+)/);
+    if (refererMatch && !pathname.startsWith('/health') && !pathname.startsWith('/stats') && !pathname.startsWith('/ws')) {
+      const detectedTunnelId = refererMatch[1];
+      if (tunnelStore.getTunnel(detectedTunnelId)) {
+        return {
+          tunnelId: detectedTunnelId,
+          forwardPath: pathname + (urlObj.search || '')
+        };
+      }
+    }
+  }
+
+  // 4. Fallback se houver apenas 1 túnel ativo e a rota não for do sistema
+  if (!pathname.startsWith('/health') && !pathname.startsWith('/stats') && !pathname.startsWith('/ws') && pathname !== '/' && pathname !== '/index.html') {
+    const metrics = tunnelStore.getMetrics();
+    if (metrics.activeTunnelsCount === 1) {
+      const singleTunnelId = metrics.activeTunnels[0].id;
+      return {
+        tunnelId: singleTunnelId,
         forwardPath: pathname + (urlObj.search || '')
       };
     }
