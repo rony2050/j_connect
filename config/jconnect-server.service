@@ -1,0 +1,18 @@
+[Unit]
+Description=J-Connect Tunnel Server (Node.js)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/var/www/j_connect
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+Environment=PORT=8080
+Environment=TUNNEL_DOMAIN=t.jcode.com.br
+Environment=TUNNEL_PROTOCOL=https
+
+[Install]
+WantedBy=multi-user.target

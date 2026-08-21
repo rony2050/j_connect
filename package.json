@@ -1,0 +1,29 @@
+{
+  "name": "j_connect",
+  "version": "1.0.0",
+  "description": "Sistema de túnel reverso HTTP/WebSocket para expor servidores locais à internet",
+  "main": "server.js",
+  "bin": {
+    "meu-tunnel": "./client/cli.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "client": "node client/cli.js",
+    "test": "node tests/tunnel.test.js"
+  },
+  "keywords": [
+    "tunnel",
+    "ngrok",
+    "reverse-proxy",
+    "websocket",
+    "developer-tools"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.7",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "name": "j-connect",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.js"
+    }
+  ],
+  "env": {
+    "TUNNEL_DOMAIN": "t.jcode.com.br",
+    "TUNNEL_PROTOCOL": "https",
+    "MAX_TUNNEL_DURATION": "3600",
+    "RATE_LIMIT": "120"
+  }
+}
