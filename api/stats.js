@@ -26,7 +26,7 @@ module.exports = (req, res) => {
       id: t.id,
       user: t.user || 'anonymous',
       hasBasicAuth: Boolean(t.hasBasicAuth),
-      url: `${config.protocol}://${config.domain}/t/${t.id}`,
+      url: `${config.protocol}://${t.id}.${config.domain}`,
       connectedAt: t.createdAt,
       lastHeartbeat: t.lastPing,
       requests: t.totalRequests,

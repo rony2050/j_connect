@@ -35,7 +35,7 @@ function readRequestBody(req, maxBytes) {
 }
 
 /**
- * Identifica o tunnelId a partir da rota, subdomínio, cookie ou Referer
+ * Identifica o tunnelId a partir do subdomínio ({tunnelId}.xingunacop30.com.br)
  * @param {import('http').IncomingMessage} req 
  * @returns {{ tunnelId: string|null, forwardPath: string }}
  */
@@ -44,19 +44,7 @@ function extractTunnelTarget(req) {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let pathname = urlObj.pathname;
 
-  // 1. Roteamento por Path Explícito: /t/{tunnelId}/*
-  const pathPrefixMatch = pathname.match(/^\/t\/([a-zA-Z0-9_-]+)(\/.*)?$/);
-  if (pathPrefixMatch) {
-    const tunnelId = pathPrefixMatch[1];
-    const restPath = pathPrefixMatch[2] || '/';
-    const queryString = urlObj.search || '';
-    return {
-      tunnelId,
-      forwardPath: restPath + queryString
-    };
-  }
-
-  // 2. Roteamento por Subdomínio: {tunnelId}.t.jcode.com.br
+  // 1. Roteamento por Subdomínio Principal: {tunnelId}.xingunacop30.com.br
   const baseDomain = config.domain.split(':')[0].toLowerCase();
   if (host.endsWith('.' + baseDomain)) {
     const sub = host.slice(0, host.length - baseDomain.length - 1);
@@ -68,23 +56,28 @@ function extractTunnelTarget(req) {
     }
   }
 
-  // 3. Fallback Inteligente por Referer (quando scripts JS, CSS ou links absolutos são requisitados)
-  const referer = req.headers.referer || '';
-  if (referer) {
-    const refererMatch = referer.match(/\/t\/([a-zA-Z0-9_-]+)/);
-    if (refererMatch && !pathname.startsWith('/health') && !pathname.startsWith('/stats') && !pathname.startsWith('/ws')) {
-      const detectedTunnelId = refererMatch[1];
-      if (tunnelStore.getTunnel(detectedTunnelId)) {
-        return {
-          tunnelId: detectedTunnelId,
-          forwardPath: pathname + (urlObj.search || '')
-        };
-      }
+  // 2. Roteamento por Subdomínio em Ambiente Local: {tunnelId}.localhost
+  if (host.endsWith('.localhost')) {
+    const sub = host.slice(0, -10);
+    if (sub && sub !== 'www' && sub !== 'api') {
+      return {
+        tunnelId: sub,
+        forwardPath: pathname + (urlObj.search || '')
+      };
     }
   }
 
-  // 4. Fallback se houver apenas 1 túnel ativo e a rota não for do sistema
-  if (!pathname.startsWith('/health') && !pathname.startsWith('/stats') && !pathname.startsWith('/ws') && pathname !== '/' && pathname !== '/index.html') {
+  // 3. Header explícito de túnel (útil para testes ou proxies intermediários)
+  const headerTunnelId = req.headers['x-tunnel-id'];
+  if (headerTunnelId && typeof headerTunnelId === 'string' && security.isValidTunnelId(headerTunnelId)) {
+    return {
+      tunnelId: headerTunnelId,
+      forwardPath: pathname + (urlObj.search || '')
+    };
+  }
+
+  // 4. Fallback se houver apenas 1 túnel ativo e a rota não for do sistema (/health, /stats, /login, /logout)
+  if (!pathname.startsWith('/health') && !pathname.startsWith('/stats') && !pathname.startsWith('/ws') && !pathname.startsWith('/login') && !pathname.startsWith('/logout') && !pathname.startsWith('/api/') && pathname !== '/' && pathname !== '/index.html') {
     const metrics = tunnelStore.getMetrics();
     if (metrics.activeTunnelsCount === 1) {
       const singleTunnelId = metrics.activeTunnels[0].id;
@@ -133,15 +126,15 @@ async function forwardHandler(req, res) {
     const activeMetrics = tunnelStore.getMetrics();
     const activeTunnelsList = activeMetrics.activeTunnels.map(t => ({
       tunnelId: t.id,
-      url: `${config.protocol}://${config.domain}/t/${t.id}`
+      url: `${config.protocol}://${t.id}.${config.domain}`
     }));
 
     // Se o cliente solicita HTML (navegador)
     if (req.headers.accept && req.headers.accept.includes('text/html')) {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
       const tunnelsHtml = activeTunnelsList.length > 0
-        ? activeTunnelsList.map(t => `<li style="margin: 8px 0;"><a href="/t/${t.tunnelId}/" style="color: #38bdf8; font-size: 16px; font-weight: bold;">/t/${t.tunnelId}</a> (Ativo)</li>`).join('')
-        : '<p style="color: #9ca3af;">Nenhum túnel ativo no momento. Inicie um cliente com <code>node client/cli.js --port 3000</code></p>';
+        ? activeTunnelsList.map(t => `<li style="margin: 8px 0;"><a href="${t.url}" style="color: #38bdf8; font-size: 16px; font-weight: bold;">${t.url}</a> (Ativo)</li>`).join('')
+        : '<p style="color: #9ca3af;">Nenhum túnel ativo no momento. Inicie um cliente com <code>node client/cli.js http 3000</code></p>';
 
       return res.end(`
         <!DOCTYPE html>
@@ -162,8 +155,8 @@ async function forwardHandler(req, res) {
         <body>
           <div class="box">
             <h2>⚠️ ID do Túnel Não Especificado</h2>
-            <p>Para acessar sua aplicação local através deste servidor, você precisa incluir o identificador do túnel no caminho da URL:</p>
-            <p>Formato correto: <code>https://${config.domain}/t/{tunnelId}/</code></p>
+            <p>Para acessar sua aplicação local através deste servidor, acesse utilizando o subdomínio correspondente ao seu túnel:</p>
+            <p>Formato correto: <code>https://{tunnelId}.${config.domain}/</code></p>
             
             <h3 style="margin-top: 24px; border-top: 1px solid #232d4b; padding-top: 16px;">Túneis Conectados Agora:</h3>
             <ul>${tunnelsHtml}</ul>
@@ -176,7 +169,7 @@ async function forwardHandler(req, res) {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({
       error: 'Not Found',
-      message: 'ID do túnel não especificado na URL. Use o formato /t/{tunnelId}/...',
+      message: `ID do túnel não especificado no subdomínio. Use o formato https://{tunnelId}.${config.domain}`,
       activeTunnels: activeTunnelsList
     }, null, 2));
   }

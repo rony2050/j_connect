@@ -159,8 +159,11 @@ async function runTests() {
   const unauthGetResponse = await makeHttpRequest({
     hostname: 'localhost',
     port: TEST_PORT,
-    path: '/t/test-tunnel-123/api/secret',
-    method: 'GET'
+    path: '/api/secret',
+    method: 'GET',
+    headers: {
+      'Host': 'test-tunnel-123.localhost'
+    }
   });
   assert.strictEqual(unauthGetResponse.statusCode, 401, 'Requisição sem Basic Auth deve retornar 401');
   assert.strictEqual(unauthGetResponse.headers['www-authenticate'], 'Basic realm="J-Connect Protected Tunnel"');
@@ -170,39 +173,42 @@ async function runTests() {
   const wrongAuthResponse = await makeHttpRequest({
     hostname: 'localhost',
     port: TEST_PORT,
-    path: '/t/test-tunnel-123/api/secret',
+    path: '/api/secret',
     method: 'GET',
     headers: {
+      'Host': 'test-tunnel-123.localhost',
       'Authorization': 'Basic ' + Buffer.from('admin:senhaErrada').toString('base64')
     }
   });
   assert.strictEqual(wrongAuthResponse.statusCode, 401, 'Credencial errada deve retornar 401');
   console.log('✓ Proteção de túnel: Rejeição de senha inválida validada');
 
-  // 9. Testa Proxy HTTP GET com credenciais Basic Auth CORRETAS -> Deve retornar 200 OK
+  // 9. Testa Proxy HTTP GET com credenciais Basic Auth CORRETAS no subdomínio -> Deve retornar 200 OK
   const validAuthHeader = 'Basic ' + Buffer.from('admin:senhaSecreta123').toString('base64');
   const getResponse = await makeHttpRequest({
     hostname: 'localhost',
     port: TEST_PORT,
-    path: '/t/test-tunnel-123/api/secret',
+    path: '/api/secret',
     method: 'GET',
     headers: {
+      'Host': 'test-tunnel-123.localhost',
       'Authorization': validAuthHeader
     }
   });
   assert.strictEqual(getResponse.statusCode, 200);
   const getJson = JSON.parse(getResponse.body);
   assert.strictEqual(getJson.secretData, 'informacao-protegida');
-  console.log('✓ Proxy HTTP GET com Basic Auth válida funcionando perfeitamente');
+  console.log('✓ Proxy HTTP GET por subdomínio com Basic Auth válida funcionando perfeitamente');
 
-  // 10. Testa Proxy HTTP POST com Body através do túnel autenticado
+  // 10. Testa Proxy HTTP POST com Body através do subdomínio autenticado
   const postPayload = JSON.stringify({ name: 'Maria Silva', role: 'Developer' });
   const postResponse = await makeHttpRequest({
     hostname: 'localhost',
     port: TEST_PORT,
-    path: '/t/test-tunnel-123/api/user',
+    path: '/api/user',
     method: 'POST',
     headers: {
+      'Host': 'test-tunnel-123.localhost',
       'Authorization': validAuthHeader,
       'Content-Type': 'application/json',
       'Content-Length': Buffer.byteLength(postPayload)
@@ -213,7 +219,7 @@ async function runTests() {
   const postJson = JSON.parse(postResponse.body);
   assert.strictEqual(postJson.success, true);
   assert.strictEqual(postJson.received.name, 'Maria Silva');
-  console.log('✓ Proxy HTTP POST forward autenticado com headers e body funcionando perfeitamente');
+  console.log('✓ Proxy HTTP POST forward por subdomínio com headers e body funcionando perfeitamente');
 
   // 11. Testa Endpoint /stats
   const statsRes = await makeHttpRequest({

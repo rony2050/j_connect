@@ -201,12 +201,12 @@ node client/cli.js http 3000 --basic-auth "admin:senhaSegura123"
 node client/cli.js 3000 --auth "admin:senhaSegura123"
 ```
 
-Quando qualquer pessoa acessar a URL pública (ex: `https://tunnel.meudominio.com/t/meu-app/`):
+Quando qualquer pessoa acessar a URL pública (ex: `https://meu-app.xingunacop30.com.br/`):
 1. **Navegadores**: O navegador abrirá o pop-up nativo solicitando usuário e senha.
 2. **APIs e cURL**: Receberão status `401 Unauthorized` com o cabeçalho padrão `WWW-Authenticate: Basic realm="J-Connect Protected Tunnel"`.
 3. Para autenticar via cURL:
    ```bash
-   curl -u admin:senhaSegura123 https://tunnel.meudominio.com/t/meu-app/api/dados
+   curl -u admin:senhaSegura123 https://meu-app.xingunacop30.com.br/api/dados
    ```
 
 ---
@@ -231,7 +231,7 @@ node client/cli.js http 3000
 node client/cli.js http 3000 --id meu-projeto --basic-auth "dev:senha123"
 
 # Conectar a um servidor remoto de túnel
-node client/cli.js http 8080 --server wss://tunnel.meudominio.com
+node client/cli.js http 8080 --server wss://xingunacop30.com.br
 ```
 
 ### Interface CLI Interativa:
@@ -239,14 +239,14 @@ node client/cli.js http 8080 --server wss://tunnel.meudominio.com
 ```text
 🚀 J-Connect Tunnel — Sistema de Túnel Reverso
 ==================================================
-🌐 Servidor:        wss://tunnel.meudominio.com
+🌐 Servidor:        wss://xingunacop30.com.br
 🔌 Porta Local:     3000
 🔑 Authtoken:       Configurado (user***)
 🔐 HTTP Basic Auth: Ativo (admin:***)
 📡 Status:          Conectado
 
 🎉 Túnel ativo com sucesso!
-📍 URL: https://tunnel.meudominio.com/t/meu-app
+📍 URL: https://meu-app.xingunacop30.com.br
 
 📋 Comandos disponíveis:
   info   - Mostrar informações, métricas e segurança
@@ -260,31 +260,17 @@ node client/cli.js http 8080 --server wss://tunnel.meudominio.com
 
 ## 🌐 Configuração de Domínio Próprio
 
-Para utilizar `tunnel.meudominio.com`:
+Para utilizar `xingunacop30.com.br`:
 
-1. No seu gerenciador de DNS (ex: Cloudflare, GoDaddy, Hostinger, Registro.br):
-   - Adicione um registro do tipo **CNAME** ou **A**:
-     - **Tipo**: `CNAME`
-     - **Nome/Host**: `tunnel` (ou `*.tunnel` para suporte a subdomínios)
-     - **Destino/Valor**: `cname.vercel-dns.com` (se Vercel) ou o IP/domínio do seu servidor (Render, Railway, VPS).
-2. Na Vercel ou painel de hospedagem, adicione o domínio `tunnel.meudominio.com`.
-3. Certifique-se de que o certificado SSL (HTTPS) está ativo.
-
----
-
-## ☁️ Deploy na Vercel & Opções de Hospedagem
-
-### 📌 Sobre a Vercel e Conexões WebSocket
-> [!IMPORTANT]
-> A Vercel é otimizada para Serverless Functions sem estado (Stateless). Conexões WebSocket bidirecionais de longa duração que necessitam de um socket TCP aberto 24 horas por dia possuem limites de timeout de execução serverless na Vercel.
->
-> Para a melhor experiência de túnel reverso com WebSocket contínuo 24/7 de baixa latência, o projeto inclui suporte nativo para:
-> 1. **Vercel** (através do `vercel.json` e Serverless Node runtime para endpoints e proxy).
-> 2. **Hospedagem Dedicada/Containerizada** (Render, Railway, Fly.io, VPS com Docker):
->    ```bash
->    docker build -t meu-tunnel .
->    docker run -p 3000:3000 -e TUNNEL_DOMAIN=tunnel.meudominio.com meu-tunnel
->    ```
+1. No seu gerenciador de DNS (ex: Cloudflare, Registro.br, Route53):
+   - Adicione os registros:
+     - **Tipo**: `A` ou `CNAME`
+     - **Nome/Host**: `@` e `*` (Wildcard para subdomínios dinâmicos `*.xingunacop30.com.br`)
+     - **Destino/Valor**: O IP do seu servidor VPS / Ubuntu.
+2. Certifique-se de gerar o certificado SSL Wildcard pelo Certbot:
+   ```bash
+   certbot certonly --manual --preferred-challenges dns -d "xingunacop30.com.br" -d "*.xingunacop30.com.br"
+   ```
 
 ---
 
@@ -297,9 +283,9 @@ npm test
 ```
 
 Os testes cobrem:
-- Inicialização de servidor HTTP e WebSocket com autenticação.
+- Inicialização de servidor HTTP e WebSocket com autenticação e login web.
 - Handshake com Authtoken e rejeição de tokens não autorizados (401).
-- Proteção de endpoints públicos com HTTP Basic Auth (`WWW-Authenticate`).
+- Roteamento por subdomínios dinâmicos e proteção com HTTP Basic Auth (`WWW-Authenticate`).
 - Roteamento e forward de requisições `GET` e `POST` com body JSON e headers personalizados.
 - Retorno de métricas, segurança e healthcheck.
 - Limpeza e desconexão graciosa.
@@ -310,11 +296,12 @@ Os testes cobrem:
 
 | Endpoint | Método | Descrição |
 | :--- | :--- | :--- |
-| `/` | `GET` | Dashboard web de status do servidor |
+| `/` | `GET` | Dashboard web de status do servidor (requer login) |
+| `/login` | `GET / POST` | Autenticação web do administrador |
 | `/health` | `GET` | Verificação de integridade do serviço |
 | `/stats` | `GET` | Métricas operacionais e status de segurança em tempo real |
 | `/ws` ou `/api/tunnel` | `GET (Upgrade)` | Ponto de conexão WebSocket para o cliente |
-| `/t/:tunnelId/*` | `TODOS` | Proxy reverso que encaminha para o servidor local |
+| `https://{id}.xingunacop30.com.br` | `TODOS` | Proxy reverso por subdomínio que encaminha para o servidor local |
 
 ---
 

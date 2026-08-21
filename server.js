@@ -57,7 +57,7 @@ const server = http.createServer(async (req, res) => {
       ? metrics.activeTunnels.map(t => `
           <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
             <td style="padding: 12px 16px; font-weight: 600; color: #38bdf8;">${t.id}</td>
-            <td style="padding: 12px 16px;"><a href="${config.protocol}://${config.domain}/t/${t.id}/" target="_blank" style="color: #60a5fa; text-decoration: none;">/t/${t.id}/ ↗</a></td>
+            <td style="padding: 12px 16px;"><a href="${config.protocol}://${t.id}.${config.domain}/" target="_blank" style="color: #60a5fa; text-decoration: none;">https://${t.id}.${config.domain}/ ↗</a></td>
             <td style="padding: 12px 16px; color: #9ca3af;">${t.user || 'anonymous'}</td>
             <td style="padding: 12px 16px;">${t.hasBasicAuth ? '<span style="background: rgba(245,158,11,0.2); color: #f59e0b; padding: 2px 8px; border-radius: 999px; font-size: 11px;">Protegido</span>' : '<span style="color: #6b7280; font-size: 11px;">Público</span>'}</td>
             <td style="padding: 12px 16px; color: #34d399;">${t.totalRequests} reqs</td>

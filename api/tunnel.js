@@ -98,10 +98,10 @@ class TunnelWebSocketHandler {
 
     console.log(`${getTimestamp()} INFO  [Server] Novo túnel registrado: ${tunnelId} (User: ${user}, BasicAuth: ${Boolean(basicAuth)}, Origem: ${clientIp})`);
 
-    // Notifica o cliente com as credenciais e URLs geradas
+    // Notifica o cliente com as credenciais e URLs geradas (apenas formato de subdomínio)
     const protocol = config.protocol;
     const domain = config.domain;
-    const publicUrl = `${protocol}://${domain}/t/${tunnelId}`;
+    const publicUrl = `${protocol}://${tunnelId}.${domain}`;
     const directUrl = `${protocol}://${tunnelId}.${domain}`;
 
     ws.send(JSON.stringify({
