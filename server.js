@@ -2,6 +2,7 @@ const http = require('http');
 const config = require('./config/tunnel.config');
 const TunnelWebSocketHandler = require('./api/tunnel');
 const forwardHandler = require('./api/forward');
+const { extractTunnelTarget } = forwardHandler;
 const healthHandler = require('./api/health');
 const statsHandler = require('./api/stats');
 const { getTimestamp } = require('./lib/utils');
@@ -28,6 +29,13 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     return res.end();
+  }
+
+  // 0. Se a requisição for para um subdomínio de túnel (ex: afp.xingunacop30.com.br) ou tiver header X-Tunnel-Id,
+  // repassa diretamente para o túnel do cliente sem interceptar nas rotas do painel/login
+  const tunnelTarget = extractTunnelTarget(req);
+  if (tunnelTarget && tunnelTarget.tunnelId) {
+    return forwardHandler(req, res);
   }
 
   // 1. Rotas de Autenticação Web (Login / Logout)

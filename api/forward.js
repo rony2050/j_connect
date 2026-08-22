@@ -326,3 +326,4 @@ async function forwardHandler(req, res) {
 }
 
 module.exports = forwardHandler;
+module.exports.extractTunnelTarget = extractTunnelTarget;
