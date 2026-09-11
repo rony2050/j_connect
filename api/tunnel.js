@@ -168,6 +168,7 @@ class TunnelWebSocketHandler {
         }
 
         case 'PING': {
+          ws.isAlive = true;
           tunnelStore.touchTunnel(ws.tunnelId);
           ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
           break;
